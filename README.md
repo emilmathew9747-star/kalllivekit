@@ -58,6 +58,56 @@ The starter includes:
 
 The starter works with any [custom web or mobile frontend](https://docs.livekit.io/frontends/) or with [telephony](https://docs.livekit.io/telephony/).
 
+## Browser control
+
+Kall can drive a real Chromium browser through two separate toolsets:
+
+- **Native tools** (`src/browser_toolset.py`): a small, fast set tuned for voice —
+  `browser_open`, `browser_describe_page`, `browser_find`, `browser_click`,
+  `browser_type`, `browser_screenshot`, and `browser_close`.
+- **Playwright MCP specialist** (`src/browser_mcp.py`): the long tail (tabs, network,
+  console, dialogs, uploads, PDFs, and more) from Microsoft's official
+  [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp). Kall hands off to
+  it with `use_full_browser_control`, and it hands back with `finish_browser_task`.
+
+Install the browser locally after `uv sync`:
+
+```console
+uv run playwright install chromium
+```
+
+### Seeing the browser
+
+The browser runs on whichever machine runs the agent:
+
+- **Locally** (`lk agent console`, or `lk agent dev --deployment production`), Kall
+  opens a real, visible Chromium window you can watch it drive. On Windows and
+  macOS this is the default; set `BROWSER_HEADLESS=false` in `.env.local` to force
+  it.
+- **Deployed to LiveKit Cloud or running in Docker**, the browser is headless on
+  the server, so there is no window on your machine. Run the agent locally if you
+  want to watch it work. If no window appears, the agent is almost certainly
+  running on a remote host.
+
+The visible window uses a dedicated, isolated profile with its own cookies, not
+your everyday Chrome profile, so it is not signed in to your accounts. On Linux a
+display (`DISPLAY` or Wayland) is required.
+
+Browser behavior is configured with environment variables (see `.env.example`):
+`BROWSER_HEADLESS`, `BROWSER_NO_SANDBOX`, `BROWSER_TIMEOUT_MS`,
+`BROWSER_NAV_TIMEOUT_MS`, `BROWSER_MAX_ELEMENTS`, `BROWSER_ALLOWED_ORIGINS`,
+`BROWSER_BLOCKED_ORIGINS`, `BROWSER_OUTPUT_DIR`, and `BROWSER_ALLOW_CODE`.
+
+`browser_run_code_unsafe` is always hidden. `browser_evaluate` is hidden unless
+`BROWSER_ALLOW_CODE=true`, so arbitrary code execution stays opt-in. Screenshots
+are saved to a **"Kall Screenshots" folder on your Desktop** when the agent runs
+on your PC (falling back to `output/browser` elsewhere); override with
+`BROWSER_OUTPUT_DIR`.
+
+Screenshots land on the machine running the agent. If you talk to a deployed
+Cloud agent from your phone, the file is on the server, not your phone — a
+frontend app is needed to push the image to the device.
+
 ## Run the agent
 
 The `lk agent console`, `lk agent dev`, and `lk agent debugger` commands run your agent on your own machine. To talk to it in your terminal:
@@ -69,8 +119,10 @@ lk agent console
 To connect it to LiveKit Cloud so a frontend, a phone call, or the [Agent Console](https://docs.livekit.io/testing/agent-console/) can reach it:
 
 ```console
-lk agent dev
+lk agent dev --deployment production
 ```
+
+`lk agent dev` registers under a random `dev-xxxx` deployment by default, which isolates it from normal traffic. The web frontend dispatches by agent name only, so it will not reach a dev-isolated worker and reports "Agent did not join the room". `--deployment production` makes the local worker serve that traffic. You can set `LIVEKIT_AGENT_DEPLOYMENT=production` in `.env.local` instead of passing the flag every time.
 
 To let a coding agent or a script test it one text turn at a time, use the [agent debugger](https://docs.livekit.io/testing/debugger/). Each turn prints the agent's reply along with the tool calls and handoffs behind it:
 
@@ -85,6 +137,38 @@ In production, run the agent directly:
 ```console
 uv run src/agent.py start
 ```
+
+## Web frontend
+
+This project ships the [React starter](https://github.com/livekit-examples/agent-starter-react) in `frontend/`. It connects to the `kall` agent using the same `.env.local` credentials and dispatches the agent explicitly by name.
+
+On Windows, start the agent and the frontend together:
+
+```console
+.\dev.cmd
+```
+
+Or run them in two terminals:
+
+```console
+# Terminal 1: the agent. It must stay running for the whole conversation.
+lk agent dev --deployment production
+```
+
+```console
+# Terminal 2: the frontend.
+cd frontend
+pnpm dev
+```
+
+Then open <http://localhost:3000> and click **Start call**. Wait for the agent's greeting before speaking; the first greeting can take several seconds while the models warm up.
+
+### If the session closes or Kall does not answer
+
+- **The agent is probably not running.** There is no deployed agent by default, so the local worker must stay running in its own terminal. Look for `registered worker {"agent_name": "kall", "deployment": "", ...}`. Without a job assignment, the frontend waits 20 seconds and reports "Agent did not join the room". Use `lk agent dev --deployment production`, not plain `lk agent dev` (which isolates traffic under a random `dev-xxxx` deployment) and not `lk agent console` (which runs a private terminal room and does not register an agent for the web frontend).
+- **Allow the microphone.** Denying it makes the call fail immediately. Re-allow it in the browser's site settings, then reload.
+- **Click Start Audio if you see it.** Browsers block autoplay, so the greeting may be silent until you press that button.
+- **Test on a phone over HTTPS.** Browsers only grant microphone access on secure origins. `http://<pc-ip>:3000` is not secure, so the microphone is blocked and the call fails. Test on the PC at `http://localhost:3000`, or expose the frontend through an HTTPS tunnel (for example Cloudflare Tunnel or ngrok).
 
 ## Frontends and telephony
 

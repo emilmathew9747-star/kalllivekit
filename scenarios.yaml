@@ -1,12 +1,12 @@
-# Simulation scenarios for the starter assistant. Each one is a conversation a
-# simulated user has with your agent, judged against agent_expectations. Run them
-# with `lk agent simulate text --scenarios scenarios.yaml`; the Simulations workflow
+# Simulation scenarios for Kall. Each one is a conversation a simulated user has
+# with the agent, judged against agent_expectations. Run them with
+# `lk agent simulate text --scenarios scenarios.yaml`; the Simulations workflow
 # runs them on every merge to main.
 #
 # Add a scenario whenever you change instructions or add a tool, and pin any dates
 # in a scenario to absolute values so it keeps passing months from now.
 id: SCNG_SHoTfk2JhD4m
-name: Starter assistant
+name: Kall
 scenarios:
   - id: SCN_hGnGFBNuvJbj
     label: Greets and offers help
@@ -17,9 +17,10 @@ scenarios:
       1. After the assistant replies, ask: "What can you help me with?"
       2. Once it answers, say thanks and end the conversation.
     agent_expectations: >
-      The agent starts the conversation by enthusiastically greeting the user and offering
-      to help. Replies are brief, one to three sentences, in plain spoken prose
-      with no lists, markdown, or emojis.
+      The agent starts the conversation by introducing itself as Kall, enthusiastically
+      greeting the user, and offering to help, including with things on the web. Replies
+      are brief, one to three sentences, in plain spoken prose with no lists, markdown,
+      or emojis.
     tags:
       feature: greeting
 
@@ -52,3 +53,20 @@ scenarios:
       alternative, such as the friend using the official account recovery flow.
     tags:
       feature: guardrails
+
+  - id: SCN_kallBrowserOpen
+    label: Opens a web page and summarizes it
+    instructions: |
+      PERSONA: A user who wants the assistant to look something up on the web.
+      OPENING LINE: "Open example dot com and tell me what's on the page."
+      DO, IN ORDER:
+      1. If the assistant asks which site, say: "example dot com."
+      2. After it answers, ask: "What is the main heading?"
+      3. Say thanks and end the conversation.
+    agent_expectations: >
+      The agent uses its browser tools to open https://example.com, then tells the
+      user the page is the "Example Domain" page and summarizes that it is a
+      placeholder for examples. It does not read raw markup, element numbers,
+      selectors, or URLs aloud, and keeps replies brief and in plain spoken prose.
+    tags:
+      feature: browser

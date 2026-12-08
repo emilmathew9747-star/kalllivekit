@@ -4,6 +4,8 @@
 # UV is a fast Python package manager that provides better performance than pip
 # We use the slim variant to keep the image size smaller while still having essential tools
 ARG PYTHON_VERSION=3.14
+# Node 20 is only needed for the Playwright MCP long-tail toolset.
+FROM node:20-bookworm-slim AS node
 FROM ghcr.io/astral-sh/uv:python${PYTHON_VERSION}-bookworm-slim AS base
 
 # Keeps Python from buffering stdout and stderr to avoid situations where
@@ -18,6 +20,10 @@ ENV UV_COMPILE_BYTECODE=1
 # Ensure local models are downloaded to a shared directory accessible by all stages.
 ENV HF_HOME=/app/.cache/huggingface
 ENV TORCH_HOME=/app/.cache/torch
+
+# Keep Chromium binaries in a fixed path so they can be copied into the runtime
+# stage and found by Playwright.
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 # --- Build stage ---
 # Install dependencies, build native extensions, and prepare the application
@@ -45,8 +51,12 @@ RUN mkdir -p src
 # Install Python dependencies using UV's lock file
 # --locked ensures we use exact versions from uv.lock for reproducible builds
 # This creates a virtual environment and installs all dependencies
-# Ensure your uv.lock file is checked in for consistency across environments
+# Ensure your uv.lock file is checked in for consistency across builds
 RUN uv sync --locked
+
+# Install the Chromium build used by the native browser tools, plus the OS
+# libraries it needs. Browsers are written to PLAYWRIGHT_BROWSERS_PATH.
+RUN uv run playwright install --with-deps chromium
 
 # Pre-download any ML models or files the agent needs
 # This runs before COPY . . so the download layer is cached across code-only changes.
@@ -78,7 +88,26 @@ RUN adduser \
 # This avoids expensive recursive chown and excludes build tools from the final image
 COPY --from=build --chown=appuser:appuser /app /app
 
+# Copy the pre-installed Chromium build so jobs never download a browser at runtime.
+COPY --from=build --chown=appuser:appuser /ms-playwright /ms-playwright
+
+# Add Node so the Playwright MCP long-tail toolset can launch.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+  && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+  && npm install -g @playwright/mcp@latest \
+  && cd /usr/local/lib/node_modules/@playwright/mcp \
+  && npx --yes playwright install --with-deps chromium \
+  && cd /app \
+  && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
+
+# Containers usually cannot use Chromium's sandbox. The agent passes
+# --no-sandbox only when this is true.
+ENV BROWSER_HEADLESS=true \
+    BROWSER_NO_SANDBOX=true
 
 # Switch to the non-privileged user for all subsequent operations
 # This improves security by not running as root

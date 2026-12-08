@@ -1,0 +1,40 @@
+# Runs the unit tests, including the native browser toolset tests. These launch a
+# real headless Chromium, so the runner installs it before running pytest.
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    env:
+      BROWSER_HEADLESS: "true"
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v1
+      with:
+        version: "latest"
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: "3.14"
+
+    - name: Install dependencies
+      run: UV_GIT_LFS=1 uv sync --dev
+
+    - name: Install Chromium
+      run: uv run playwright install --with-deps chromium
+
+    - name: Run tests
+      run: uv run pytest -q

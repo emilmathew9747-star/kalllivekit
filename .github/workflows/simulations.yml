@@ -19,6 +19,7 @@ jobs:
       LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
       LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
       LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+      BROWSER_HEADLESS: "true"
 
     steps:
     - uses: actions/checkout@v6
@@ -33,8 +34,19 @@ jobs:
       with:
         python-version: "3.14"
 
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
     - name: Install dependencies
       run: UV_GIT_LFS=1 uv sync
+
+    - name: Install Chromium
+      run: uv run playwright install --with-deps chromium
+
+    - name: Install Playwright MCP
+      run: npm install -g @playwright/mcp@latest
 
     - name: Download model files
       run: uv run python src/agent.py download-files
